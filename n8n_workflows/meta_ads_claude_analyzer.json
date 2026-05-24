@@ -1,0 +1,333 @@
+{
+  "name": "Meta Ads Claude AI Deep Analysis",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "meta-ads-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook_trigger",
+      "name": "Webhook - Receive Ad Data",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.brand_id || $json.ad_link }}",
+              "operation": "notEmpty"
+            }
+          ]
+        }
+      },
+      "id": "validate_input",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.instagram.com/v18.0/{{ $json.brand_id }}/ads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.META_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "fields",
+                "value": "id,name,adset_id,campaign_id,status,created_time,updated_time"
+              },
+              {
+                "name": "limit",
+                "value": "100"
+              }
+            ]
+          }
+        }
+      },
+      "id": "fetch_brand_ads",
+      "name": "Fetch Brand Ads from Meta API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        650,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.instagram.com/v18.0/{{ $json.ad_id }}/adcreatives",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.META_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "fields",
+                "value": "id,name,image_url,video_url,title,body,call_to_action_type,description,status"
+              }
+            ]
+          }
+        }
+      },
+      "id": "fetch_ad_creatives",
+      "name": "Fetch Ad Creatives (Video/Image)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.instagram.com/v18.0/{{ $json.ad_id }}/insights",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.META_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "fields",
+                "value": "impressions,reach,click_through_rate,cost_per_result,cpc,cpm,spend,actions,action_values,roas,action_type,engagement_rate"
+              },
+              {
+                "name": "date_preset",
+                "value": "last_7d"
+              }
+            ]
+          }
+        }
+      },
+      "id": "fetch_ad_metrics",
+      "name": "Fetch Ad Performance Metrics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        950,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "model": "claude-3-5-sonnet-20241022",
+        "temperature": 0.7,
+        "maxTokens": 4000,
+        "prompt": "=You are an expert digital marketing analyst specializing in Meta Ads (Facebook/Instagram) campaign analysis. Analyze the following ad data and provide a comprehensive structured report.\n\nAD DATA:\n\nCreatives:\n{{ JSON.stringify($json.creatives, null, 2) }}\n\nPerformance Metrics:\n{{ JSON.stringify($json.metrics, null, 2) }}\n\nProvide a detailed analysis covering:\n\n1. **Video Hook Strength** (if video exists):\n   - Hook effectiveness score (0-10)\n   - First 3 seconds engagement potential\n   - Hook type classification (curiosity gap, benefit-driven, emotional, problem-agitation)\n   - Recommendations for improvement\n\n2. **CTA (Call-to-Action) Effectiveness**:\n   - CTA clarity score (0-10)\n   - Current CTA type: {{ $json.creatives.call_to_action_type }}\n   - CTA button alignment with creative message\n   - Conversion potential assessment\n   - Alternative CTA suggestions\n\n3. **Image/Creative Quality Analysis** (if image exists):\n   - Visual appeal score (0-10)\n   - Color psychology assessment\n   - Composition and hierarchy analysis\n   - Brand consistency rating\n   - Mobile optimization assessment\n\n4. **Copy Analysis**:\n   - Headline effectiveness (0-10)\n   - Body copy quality and persuasiveness\n   - Copywriting principles applied (AIDA, PAS, etc.)\n   - SEO-friendly keywords detection\n   - Emotional triggers identified\n   - Tone and voice consistency\n\n5. **Key Performance Metrics Analysis**:\n   - CTR (Click-Through Rate): {{ $json.metrics.click_through_rate }}%\n   - CPM (Cost Per Mille): ${{ $json.metrics.cpm }}\n   - CPC (Cost Per Click): ${{ $json.metrics.cpc }}\n   - ROAS (Return on Ad Spend): {{ $json.metrics.roas }}x\n   - Impressions: {{ $json.metrics.impressions }}\n   - Reach: {{ $json.metrics.reach }}\n   - Engagement Rate: {{ $json.metrics.engagement_rate }}%\n   - Overall performance tier (Poor/Below Average/Average/Good/Excellent)\n   - Benchmark comparison (vs industry standards)\n   - Cost efficiency assessment\n\n6. **Overall Campaign Health Score** (0-100):\n   - Creative quality component (30%)\n   - Performance metrics component (40%)\n   - Copy and messaging component (20%)\n   - CTA effectiveness component (10%)\n\n7. **Strategic Recommendations**:\n   - Top 3 immediate improvements\n   - A/B testing suggestions\n   - Creative optimization recommendations\n   - Copy refinement suggestions\n   - Audience or placement optimization ideas\n   - Budget allocation recommendations\n\n8. **Risk Factors & Opportunities**:\n   - Potential issues identified\n   - Untapped opportunities\n   - Competitive insights\n\nReturn the analysis as a valid JSON object with the following structure:\n{\n  \"ad_analysis\": {\n    \"video_hook\": { \"score\": number, \"type\": string, \"assessment\": string, \"improvements\": [string] },\n    \"cta_effectiveness\": { \"score\": number, \"alignment\": string, \"alternatives\": [string], \"recommendations\": [string] },\n    \"creative_quality\": { \"score\": number, \"visual_appeal\": string, \"composition\": string, \"mobile_optimization\": string, \"brand_consistency\": number },\n    \"copy_analysis\": { \"headline_score\": number, \"body_quality\": string, \"principles_applied\": [string], \"emotional_triggers\": [string], \"tone\": string },\n    \"performance_metrics\": { \"ctr\": number, \"cpm\": number, \"cpc\": number, \"roas\": number, \"impressions\": number, \"reach\": number, \"engagement_rate\": number, \"performance_tier\": string, \"cost_efficiency\": string },\n    \"campaign_health_score\": number,\n    \"strategic_recommendations\": [string],\n    \"risk_factors\": [string],\n    \"opportunities\": [string],\n    \"summary\": string\n  }\n}"
+      },
+      "id": "claude_analysis",
+      "name": "Claude AI - Deep Analysis",
+      "type": "n8n-nodes-base.anthropic",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "expression": "={\n  \"status\": \"success\",\n  \"timestamp\": new Date().toISOString(),\n  \"ad_id\": $json.ad_id,\n  \"brand_id\": $json.brand_id,\n  \"analysis\": JSON.parse($json.content[0].text).ad_analysis,\n  \"raw_metrics\": $json.metrics,\n  \"raw_creatives\": $json.creatives\n}"
+      },
+      "id": "format_response",
+      "name": "Format Analysis Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "={{ $json.webhook_callback_url || 'http://localhost:5000/callback' }}",
+        "contentType": "application/json",
+        "body": "={{ JSON.stringify($json) }}"
+      },
+      "id": "send_response_to_frontend",
+      "name": "Send Response to Python Frontend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWithOptions": {
+          "responseBody": "={{ JSON.stringify({status: 'success', message: 'Analysis started', request_id: $json.request_id}) }}"
+        }
+      },
+      "id": "webhook_response",
+      "name": "Return Webhook Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "respondWithOptions": {
+          "responseBody": "={{ JSON.stringify({status: 'error', message: 'Invalid input: brand_id or ad_link required'}) }}"
+        }
+      },
+      "id": "error_response",
+      "name": "Return Error Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        650,
+        450
+      ]
+    }
+  ],
+  "connections": {
+    "webhook_trigger": {
+      "main": [
+        [
+          {
+            "node": "validate_input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_input": {
+      "main": [
+        [
+          {
+            "node": "fetch_brand_ads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "error_response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fetch_brand_ads": {
+      "main": [
+        [
+          {
+            "node": "fetch_ad_creatives",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fetch_ad_creatives": {
+      "main": [
+        [
+          {
+            "node": "fetch_ad_metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fetch_ad_metrics": {
+      "main": [
+        [
+          {
+            "node": "claude_analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "claude_analysis": {
+      "main": [
+        [
+          {
+            "node": "format_response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "format_response": {
+      "main": [
+        [
+          {
+            "node": "send_response_to_frontend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send_response_to_frontend": {
+      "main": [
+        [
+          {
+            "node": "webhook_response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "error_response": {
+      "main": []
+    },
+    "webhook_response": {
+      "main": []
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": true,
+  "description": "Analyzes Meta Ads using brand ID or ad link, fetches creatives and metrics, sends to Claude AI for deep analysis, and returns structured JSON report"
+}
